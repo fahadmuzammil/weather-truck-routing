@@ -79,7 +79,7 @@ def build_checkpoints(path, miles, trip, forecasts):
     for i, mile in enumerate(miles):
         point = path.point_at(mile)
         eta = trip.departure + timedelta(seconds=path.seconds_at(mile))
-        weather = forecasts[snap(point)].at(eta)
+        weather = forecasts.near(point).at(eta)
         result = assess(weather, trip.load_lb)
         # A checkpoint stands for half the gap on each side of it.
         starts = (miles[i - 1] + mile) / 2 if i else 0.0
@@ -122,7 +122,7 @@ def build_heatmap(corridor, forecasts, trip, spacing, width):
     points = []
     for point in corridor:
         hourly = [
-            scores(forecasts[snap(point)].at(trip.departure + timedelta(hours=h)), trip.load_lb)
+            scores(forecasts.near(point).at(trip.departure + timedelta(hours=h)), trip.load_lb)
             for h in range(HEATMAP_HOURS + 1)
         ]
         points.append(

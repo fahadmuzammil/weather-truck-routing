@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from routing.services.directions import Route
-from routing.services.forecast import Forecast, snap
+from routing.services.forecast import GRID_DEGREES, Forecast, Forecasts, snap
 from routing.services.geocoding import Place
 from routing.services.geometry import Path, haversine_miles
 
@@ -45,4 +45,4 @@ class FakeWeather:
         for cell in {snap(p) for p in points}:
             wind, rain, snow = zip(*(self.rule(cell, h) for h in range(hours)))
             result[cell] = Forecast(start, wind, tuple(w * 1.4 for w in wind), rain, snow)
-        return result
+        return Forecasts(GRID_DEGREES[0], result)

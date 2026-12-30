@@ -56,6 +56,9 @@ their road with another route or take over 1.7 times as long as the fastest.
 **Risk miles.** Each checkpoint stands for half the gap on either side, so the miles at each risk
 level add up to the route's length.
 
+**Weather requests.** Points in the same grid cell share one forecast. Cells are about 7 miles wide,
+and larger on very long trips, so one trip never uses up the free weather service's limit.
+
 **Heatmap.** How much each forecast point affects each screen cell is computed only when the map
 moves. The slider then only re-weighs those cells, which keeps it smooth.
 
@@ -73,7 +76,8 @@ moves. The slider then only re-weighs those cells, which keeps it smooth.
 - OSRM's public server uses car routing. It doesn't know about truck height, weight or hazmat
   limits. `TRUCK_TIME_FACTOR` scales its travel times.
 - ETAs don't include fuel stops or required driver rest breaks.
-- The public OSRM, Nominatim and Open-Meteo servers have fair-use limits. Results are cached, but
+- The public OSRM, Nominatim and Open-Meteo servers have fair-use limits, so several new trips
+  within a minute can be refused. Results are cached, but
   production use would need paid or self-hosted versions.
 
 ## AI assistance

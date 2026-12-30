@@ -9,7 +9,11 @@ from ..errors import UpstreamError
 from .http import get_json
 from .risk import Weather
 
-GRID_DEGREES = 0.1  # about 7 miles, close to the forecast model's own resolution
+# Points in the same grid cell share a forecast. 0.1 degrees is about 7 miles, close to the
+# forecast model's own resolution. Very long trips use larger cells, because Open-Meteo's
+# free service allows 600 locations a minute and one trip must not use them all.
+GRID_DEGREES = (0.1, 0.15, 0.2, 0.3, 0.5)
+MAX_CELLS = 250
 BATCH_SIZE = 80
 WORKERS = 4
 CACHE_SECONDS = 30 * 60
@@ -45,9 +49,28 @@ class Forecast:
         )
 
 
-def snap(point):
-    """The grid cell a point belongs to. Nearby points share one forecast."""
-    return tuple(round(round(value / GRID_DEGREES) * GRID_DEGREES, 4) for value in point)
+def snap(point, grid=GRID_DEGREES[0]):
+    """The center of the grid cell a point belongs to."""
+    return tuple(round(round(value / grid) * grid, 4) for value in point)
+
+
+@dataclass(frozen=True)
+class Forecasts:
+    """Forecasts for a set of grid cells, looked up by any point inside them."""
+
+    grid: float
+    by_cell: dict
+
+    def near(self, point):
+        return self.by_cell[snap(point, self.grid)]
+
+
+def choose_grid(points):
+    """The finest grid that keeps a trip within its share of weather requests."""
+    for grid in GRID_DEGREES:
+        if len({snap(point, grid) for point in points}) <= MAX_CELLS:
+            return grid
+    return GRID_DEGREES[-1]
 
 
 class OpenMeteoClient:
@@ -58,8 +81,9 @@ class OpenMeteoClient:
         self.fetch = fetch
 
     def forecasts(self, points, start, end):
-        """A Forecast for each point's grid cell, covering start to end (whole hours)."""
-        cells = sorted({snap(point) for point in points})
+        """Forecasts for every point, covering start to end (whole hours)."""
+        grid = choose_grid(points)
+        cells = sorted({snap(point, grid) for point in points})
         found, missing = {}, []
         for cell in cells:
             cached = self.cache.get(self._key(cell, start, end))
@@ -75,7 +99,7 @@ class OpenMeteoClient:
                 for cell, forecast in zip(batch, forecasts):
                     self.cache.set(self._key(cell, start, end), forecast, CACHE_SECONDS)
                     found[cell] = forecast
-        return found
+        return Forecasts(grid, found)
 
     @staticmethod
     def _key(cell, start, end):
