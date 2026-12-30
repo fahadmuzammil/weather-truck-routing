@@ -5,7 +5,7 @@ does, we ask for routes through points to either side of the direct one and keep
 those that are genuinely different and not unreasonably slow.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..errors import TripNotPossible, UpstreamError
 from .geometry import METERS_PER_MILE, Path, haversine_miles, offset_point
@@ -28,6 +28,7 @@ DETOURS = (
 class Route:
     name: str
     path: Path
+    roads: tuple = ()  # highways, longest first
 
 
 class OsrmRouter:
@@ -68,7 +69,7 @@ class OsrmRouter:
             if route.path.total_seconds <= fastest * MAX_SLOWDOWN and is_distinct(route, found):
                 found.append(route)
 
-        found = sorted(found[:ROUTE_COUNT], key=lambda r: r.path.total_seconds)
+        found = name_routes(sorted(found[:ROUTE_COUNT], key=lambda r: r.path.total_seconds))
         self.cache.set(key, found, CACHE_SECONDS)
         return found
 
@@ -103,25 +104,39 @@ class OsrmRouter:
         if len(route["legs"]) > 1:
             via_mile = sum(s["distance"] for s in route["legs"][0]["steps"]) / METERS_PER_MILE
             path = remove_spur(path, via_mile)
-        return Route(route_name(route), path)
+        roads = longest_roads(route)
+        return Route(route_name(roads), path, roads)
 
 
-def remove_spur(path, via_mile, step=0.1, same_place_miles=0.08):
+def remove_spur(path, via_mile, reach=30.0, step=0.1, same_place_miles=0.08):
     """Cut the out-and-back drive to a via point.
 
     A via point beside a highway makes the router leave the highway, touch the point
-    and return along the same road. Walk outwards from the point while the way in and
-    the way out coincide, then remove that stretch.
+    and come back, not always by the same streets. Find the widest stretch around the
+    point that starts and ends in the same place, and remove it.
     """
-    reach = min(via_mile, path.total_miles - via_mile)
-    out = 0.0
-    while out + step < reach:
-        way_in = path.point_at(via_mile - out - step)
-        way_out = path.point_at(via_mile + out + step)
-        if haversine_miles(way_in, way_out) > same_place_miles:
-            break
-        out += step
-    return path.without(via_mile - out, via_mile + out) if out else path
+    count_in = int(min(reach, via_mile) / step)
+    count_out = int(min(reach, path.total_miles - via_mile) / step)
+    # Bucket the way in by location, so each point on the way out checks few others.
+    cell = 0.002
+    way_in = {}
+    for i in range(1, count_in + 1):
+        point = path.point_at(via_mile - i * step)
+        way_in.setdefault((int(point[0] // cell), int(point[1] // cell)), []).append((i, point))
+
+    best = (0, 0)
+    for j in range(1, count_out + 1):
+        point = path.point_at(via_mile + j * step)
+        row, column = int(point[0] // cell), int(point[1] // cell)
+        for r in (row - 1, row, row + 1):
+            for c in (column - 1, column, column + 1):
+                for i, candidate in way_in.get((r, c), ()):
+                    if i + j > sum(best) and haversine_miles(point, candidate) <= same_place_miles:
+                        best = (i, j)
+    before, after = best
+    if before + after <= 2:
+        return path  # just the road running through the via point
+    return path.without(via_mile - before * step, via_mile + after * step)
 
 
 def is_distinct(route, others):
@@ -150,13 +165,32 @@ def shared_share(path, other, samples=60):
     return shared / samples
 
 
-def route_name(route):
-    """Name a route by the two highways it follows for longest, such as "I-76 / I-80"."""
+def longest_roads(route):
     miles = {}
     for leg in route["legs"]:
         for step in leg["steps"]:
-            ref = (step.get("ref") or step.get("name") or "").split(";")[0].strip()
-            if ref:
-                miles[ref] = miles.get(ref, 0) + step["distance"]
-    longest = sorted(miles, key=miles.get, reverse=True)[:2]
-    return "Via " + " and ".join(longest) if longest else "Local roads"
+            road = (step.get("ref") or step.get("name") or "").split(";")[0].strip()
+            if road:
+                miles[road] = miles.get(road, 0) + step["distance"]
+    return tuple(sorted(miles, key=miles.get, reverse=True))
+
+
+def route_name(roads):
+    return "Via " + " and ".join(roads[:2]) if roads else "Local roads"
+
+
+def name_routes(routes):
+    """Give each route a different name, using a road the others don't take."""
+    named = []
+    for route in routes:
+        if any(route.name == other.name for other in named):
+            elsewhere = {road for other in routes if other is not route for road in other.roads}
+            own = next((road for road in route.roads if road not in elsewhere), None)
+            name = (
+                route_name((route.roads[0], own))
+                if own and route.roads[0] != own
+                else f"{route.name} (option {len(named) + 1})"
+            )
+            route = replace(route, name=name)
+        named.append(route)
+    return named

@@ -1,7 +1,9 @@
 from unittest import TestCase
 
 from routing.errors import TripNotPossible
-from routing.services.directions import OsrmRouter, remove_spur, shared_share
+from routing.services.directions import (
+    OsrmRouter, Route, name_routes, remove_spur, shared_share,
+)
 from routing.services.geometry import METERS_PER_MILE, Path, haversine_miles, simplify
 from routing.tests.fakes import DictCache, straight_route
 
@@ -26,6 +28,24 @@ class PathTests(TestCase):
         self.assertAlmostEqual(trimmed.total_miles, legs[0] + legs[3], delta=0.5)
         self.assertAlmostEqual(trimmed.total_seconds, trimmed.total_miles * 60, delta=1)
         self.assertLess(max(lat for lat, _ in trimmed.points), 40.01)
+
+    def test_spur_that_returns_by_another_street_is_removed(self):
+        points = [(40, -100), (40, -99), (40.1, -99), (40.1, -98.95), (40, -99), (40, -98)]
+        legs = [haversine_miles(a, b) for a, b in zip(points, points[1:])]
+        trimmed = remove_spur(Path.build(points, [(m, m * 60) for m in legs]), sum(legs[:2]))
+        self.assertAlmostEqual(trimmed.total_miles, legs[0] + legs[4], delta=0.5)
+
+    def test_road_through_a_via_point_is_kept(self):
+        path = straight_route("a", [(40, -100), (40, -99), (40, -98)]).path
+        self.assertAlmostEqual(remove_spur(path, 50).total_miles, path.total_miles)
+
+    def test_routes_get_different_names(self):
+        roads = [("I 80", "I 76"), ("I 80", "I 76", "US 20"), ("I 80", "I 76")]
+        routes = name_routes([Route(f"Via {r[0]} and {r[1]}", None, r) for r in roads])
+        self.assertEqual(
+            [r.name for r in routes],
+            ["Via I 80 and I 76", "Via I 80 and US 20", "Via I 80 and I 76 (option 3)"],
+        )
 
     def test_shared_share(self):
         a = straight_route("a", [(40, -100), (40, -98)]).path
