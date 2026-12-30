@@ -25,12 +25,15 @@ npm install
 npm run dev
 ```
 
-Tests, from `backend/`: `DJANGO_DEBUG=true python manage.py test`
+Tests, from `backend/`: `python manage.py test`
 
 ## Deploy
 
-The Dockerfile builds one service that serves both the API and the React app. `render.yaml`
-deploys it on Render: choose **New > Blueprint** and select this repository.
+**Vercel:** import the repository. `vercel.json` deploys the React app and the Django API together.
+No environment variables are needed.
+
+**Docker or Render:** the Dockerfile builds one service that serves both. On Render, choose
+**New > Blueprint** and select this repository.
 
 ## How it works
 

@@ -1,19 +1,16 @@
 """Django settings. The app is stateless, so there is no database."""
 
 import os
+import secrets
 from pathlib import Path
-
-from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist"))
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
-if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured("Set DJANGO_SECRET_KEY, or DJANGO_DEBUG=true for local work.")
-    SECRET_KEY = "local-development-only"
+# Nothing here is signed or stored (no sessions, cookies or accounts), so a random key
+# for each process is enough when none is set.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -23,6 +20,9 @@ ALLOWED_HOSTS = [
 # Render sets this automatically for web services.
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+# Vercel only forwards requests for this project's own addresses.
+if os.environ.get("VERCEL"):
+    ALLOWED_HOSTS.append(".vercel.app")
 
 INSTALLED_APPS = ["routing"]
 MIDDLEWARE = [
