@@ -35,6 +35,12 @@ class PathTests(TestCase):
         trimmed = remove_spur(Path.build(points, [(m, m * 60) for m in legs]), sum(legs[:2]))
         self.assertAlmostEqual(trimmed.total_miles, legs[0] + legs[4], delta=0.5)
 
+    def test_long_spur_is_removed(self):
+        points = [(40, -100), (40, -99), (41, -99), (40, -99), (40, -98)]  # 69 miles each way
+        legs = [haversine_miles(a, b) for a, b in zip(points, points[1:])]
+        trimmed = remove_spur(Path.build(points, [(m, m * 60) for m in legs]), sum(legs[:2]))
+        self.assertAlmostEqual(trimmed.total_miles, legs[0] + legs[3], delta=0.5)
+
     def test_road_through_a_via_point_is_kept(self):
         path = straight_route("a", [(40, -100), (40, -99), (40, -98)]).path
         self.assertAlmostEqual(remove_spur(path, 50).total_miles, path.total_miles)

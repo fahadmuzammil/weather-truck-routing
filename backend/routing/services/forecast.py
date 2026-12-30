@@ -13,7 +13,7 @@ from .risk import Weather
 # forecast model's own resolution. Very long trips use larger cells, because Open-Meteo's
 # free service allows 600 locations a minute and one trip must not use them all.
 GRID_DEGREES = (0.1, 0.15, 0.2, 0.3, 0.5)
-MAX_CELLS = 250
+MAX_CELLS = 300
 BATCH_SIZE = 80
 WORKERS = 4
 CACHE_SECONDS = 30 * 60

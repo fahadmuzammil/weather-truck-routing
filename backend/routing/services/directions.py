@@ -108,15 +108,15 @@ class OsrmRouter:
         return Route(route_name(roads), path, roads)
 
 
-def remove_spur(path, via_mile, reach=30.0, step=0.1, same_place_miles=0.08):
+def remove_spur(path, via_mile, step=0.1, same_place_miles=0.08):
     """Cut the out-and-back drive to a via point.
 
     A via point beside a highway makes the router leave the highway, touch the point
     and come back, not always by the same streets. Find the widest stretch around the
     point that starts and ends in the same place, and remove it.
     """
-    count_in = int(min(reach, via_mile) / step)
-    count_out = int(min(reach, path.total_miles - via_mile) / step)
+    count_in = int(via_mile / step)
+    count_out = int((path.total_miles - via_mile) / step)
     # Bucket the way in by location, so each point on the way out checks few others.
     cell = 0.002
     way_in = {}
